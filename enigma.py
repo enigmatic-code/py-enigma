@@ -6,7 +6,7 @@
 # Description:  Useful routines for solving Enigma Puzzles
 # Author:       Jim Randell
 # Created:      Mon Jul 27 14:15:02 2009
-# Modified:     Tue Nov 10 14:18:33 2026 (Jim Randell) jim.randell@gmail.com
+# Modified:     Thu Nov 26 09:48:52 2026 (Jim Randell) jim.randell@gmail.com
 # Language:     Python (Python 2.7), Python3 (Python 3.6 - 3.16)
 # Package:      N/A
 # Status:       Free for non-commercial use
@@ -263,7 +263,7 @@ Timer                  - a class for measuring elapsed timings
 from __future__ import (print_function, division)
 
 __author__ = "Jim Randell <jim.randell@gmail.com>"
-__version__ = "2026-11-10" # <year>-<month>-<number>
+__version__ = "2026-11-25" # <year>-<month>-<number>
 
 __credits__ = "contributors = Brian Gladman; Frits ter Veen"
 
@@ -286,6 +286,7 @@ if _pythonv[0] < 3:
     print("[enigma.py] WARNING: Python {v} is very old. Things may not work.".format(v=sys.version.split(None, 1)[0]))
   xrange = xrange
   reduce = reduce
+  imap = itertools.imap
   basestring = basestring
   raw_input = raw_input
   Sequence = collections.Sequence
@@ -296,6 +297,7 @@ else:
   _python = 3
   xrange = range
   reduce = functools.reduce
+  imap = map
   basestring = str
   raw_input = input
   if _pythonv > (3, 6):
@@ -1205,7 +1207,7 @@ def translate(t, m, s="", embed=1):
   else:
     if not isinstance(m, Mapping): m = dict(zip(m, s))
     f = (lambda x: m.get(x, x))
-  fn = (lambda t: join(map(f, t)))
+  fn = (lambda t: join(imap(f, t)))
   if (not embed) or ('{' not in t): return fn(t)
   return re.sub(r'{(.*?)}', (lambda x: fn(x.group(1))), t)
 
@@ -1534,7 +1536,7 @@ def split(x, fn=None):
   >>> list(split(12345, int))
   [1, 2, 3, 4, 5]
   """
-  return list(map(fn, str(x))) if fn else list(str(x))
+  return list(imap(fn, str(x))) if fn else list(str(x))
 
 # rotate a sequence (move k elements from the beginning to the end)
 def rotate(seq, k=1):
@@ -1814,7 +1816,7 @@ def attr(*ks, **kw):
   if len(ks) == 1 and multi: return (lambda x: (f(x),))
   return f
 
-items = lambda n: map(item, xrange(n))  # e.g. (x, y, z) = items(3)
+items = lambda n: imap(item, xrange(n))  # e.g. (x, y, z) = items(3)
 
 # select items according to space/comma separated template
 # item_from("p", "V, L, p") -> item(2)
@@ -2484,7 +2486,7 @@ class multiset(dict):
       # format as a list
       seq = self
       if sort: seq = seq.sorted(reverse=rev)
-      if 'r' in flags: seq = map(repr, seq)
+      if 'r' in flags: seq = imap(repr, seq)
       r = seq2str(seq, sep=", ", enc="[]")
       if 'c' in flags: r = "multiset.from_seq({r})".format(r=r)
     return r
@@ -2575,11 +2577,13 @@ def mpermutations(s, k=None):
 
 # a simple implementation of derangements (of distinct elements)
 # as in itertools elements are permuted by index, not value
-def derangements(s, k=None):
+def derangements(s, k=None, eq=operator.eq):
   s = list(s)
-  if k is None: k = len(s)
-  for p in itertools.permutations(xrange(len(s)), k):
-    if not any(i == x for (i, x) in enumerate(p)):
+  n = len(s)
+  if k is None: k = n
+  q = xrange(k)
+  for p in itertools.permutations(xrange(n), k):
+    if not any(imap(eq, p, q)):
       yield tuple(s[x] for x in p)
 
 # derangements where no value is equal to the value in the corresponding position of the original sequence
@@ -2782,7 +2786,7 @@ def filter_unique(seq, f=identity, g=identity, st=None):
   else:
     # general case
     for (k, vs) in r.items():
-      (unq if seq_all_same(map(g, vs)) else non).extend(vs)
+      (unq if seq_all_same(imap(g, vs)) else non).extend(vs)
   #printf("unq = {unq}\nnon = {non}")
   if filter_unique.rtype is None: filter_unique.rtype = namedtuple('FilterUnique', 'unique non_unique')
   return filter_unique.rtype(unq, non)
@@ -5587,7 +5591,7 @@ def vec_dot(*vs, **kw):
   fnp = kw.pop('fnp', multiply)
   if kw: raise TypeError(str.format("vec_dot: unknown arguments {kw}", kw=seq2str(kw.keys())))
   z = (zip(*vs, strict=strict) if strict is not None else zip(*vs))
-  return fns(map(fnp, z))
+  return fns(imap(fnp, z))
 
 dot = vec_dot
 
@@ -6095,7 +6099,7 @@ def format_fraction(n, d, base=0):
 def str2fraction(s, base=0):
   """parse a fraction from a string"""
   if base == 0: base = radix
-  (ns, _, ds) = map(str.strip, str.partition(s, "/"))
+  (ns, _, ds) = imap(str.strip, str.partition(s, "/"))
   n = base2int(ns, base=base)
   if not ds: return (n, 1)
   d = base2int(ds, base=base)
@@ -6439,7 +6443,7 @@ def recurring(a, b, recur=0, base=0, digits=None):
   if recur and a == 0: (i, a) = (i - 1, b)
   i2b = partial(int2base, base=base, digits=digits)
   i = i2b(i)
-  (nr, rr) = (str.join('', map(i2b, ds)) for ds in recurring_digits(a, b, recur=recur, base=base))
+  (nr, rr) = (str.join('', imap(i2b, ds)) for ds in recurring_digits(a, b, recur=recur, base=base))
   if neg and (nr or rr or i != '0'): i = '-' + i
   if recurring.rtype is None: recurring.rtype = namedtuple('Recurring', 'i nr rr')
   return recurring.rtype(i, nr, rr)
@@ -9668,7 +9672,7 @@ def poly_scale(p, F=None):
   except ValueError:
     # assume rationals
     if F is None: F = Rational()
-    p = list(map(F, p))
+    p = list(imap(F, p))
     m = mlcm(*(f.denominator for f in p))
     p = list(int(m * f) for f in p)
   g = mgcd(*p)
@@ -9705,7 +9709,7 @@ def poly_rational_roots(p, domain="Q", include="+-0", F=None):
   # make an equivalent polynomial with integer coefficients
   p = poly_scale(p, F=F)
   fs = product(divisors(abs(p[0])), divisors(abs(p[-1])))
-  for x in uniq(map(unpack(F), fs)):
+  for x in uniq(imap(unpack(F), fs)):
     if domain == 'Z':
       x = as_int(x, default=None)
       if x is None: continue
@@ -15395,7 +15399,7 @@ class Matrix(list):
 
     # construct the matrices into the specified field
     A = self.map2d(F)
-    B = list(map(F, B))
+    B = list(imap(F, B))
 
     # run the solver
     return _matrix_linear(A, B, n, m, valid)
@@ -15501,7 +15505,7 @@ matrix = Matrix
 
 # compare version numbers (numeric components separated by non-numeric components)
 def compare_versions(x, y):
-  fn = lambda s: tuple(map(int, re.split(r'[^\d]+', s.split(None, 1)[0])))
+  fn = lambda s: tuple(imap(int, re.split(r'[^\d]+', s.split(None, 1)[0])))
   return compare(fn(x), fn(y))
 
 # require version to be at least specified value
