@@ -6,7 +6,7 @@
 # Description:  Useful routines for solving Enigma Puzzles
 # Author:       Jim Randell
 # Created:      Mon Jul 27 14:15:02 2009
-# Modified:     Sat Dec 12 08:34:12 2026 (Jim Randell) jim.randell@gmail.com
+# Modified:     Sun Dec 13 14:17:22 2026 (Jim Randell) jim.randell@gmail.com
 # Language:     Python (Python 2.7), Python3 (Python 3.6 - 3.16)
 # Package:      N/A
 # Status:       Free for non-commercial use
@@ -263,7 +263,7 @@ Timer                  - a class for measuring elapsed timings
 from __future__ import (print_function, division)
 
 __author__ = "Jim Randell <jim.randell@gmail.com>"
-__version__ = "2026-12-10" # <year>-<month>-<number>
+__version__ = "2026-12-12" # <year>-<month>-<number>
 
 __credits__ = "contributors = Brian Gladman; Frits ter Veen"
 
@@ -309,10 +309,6 @@ else:
     Iterable = collections.Iterable
     Mapping = collections.Mapping
 
-_builtin_min = min
-_builtin_max = max
-_builtin_sum = sum
-
 # call(<function>, <sequence of args>, [<dict of keywords>]) is an alternative to apply()
 call = lambda fn, args=(), kw=dict(): fn(*args, **kw)
 
@@ -323,6 +319,10 @@ product = itertools.product  # cartesian product, but see also: cproduct()
 module = sys.modules.get
 partial = functools.partial
 fsum = math.fsum
+
+_builtin_min = min
+_builtin_max = max
+_builtin_sum = sum
 
 # detect if running under PyPy
 _pypy = getattr(sys, 'pypy_version_info', None)
@@ -6889,6 +6889,10 @@ def catch(*args, **kw):
   evaluate the function with the given arguments,
   but if it throws an exception return None instead.
 
+  for more control over the exceptions caught, use:
+
+    Delay(fn, <arg...>, <keyword...>).catch(<exception...>)
+
   >>> catch(divmod, 7, 0) is None
   True
   """
@@ -9181,7 +9185,7 @@ class Delay(object):
 
       Delay(lambda: fn(expr1, expr2, opt1=expr3, opt2=expr4))
 
-    rather than:
+    (or Delay.code()), rather than:
 
       Delay(fn, expr1, expr2, opt1=expr3, opt2=expr4)
 
@@ -9196,14 +9200,31 @@ class Delay(object):
       x.evaluated --> False
       x.value (or x()) --> returns expensive(1), but re-evaluates it
     """
+    if not callable(fn): raise ValueError("Delay: argument should be callable")
     self.fn = fn
     self.args = args
     self.kw = kw
     self.evaluated = False
+    self.error = None
     if self.immediate: self.evaluate()
 
+  # delay the evaluation of a expression passed as a string
+  @classmethod
+  def code(self, src, env=None):
+    if isinstance(src, basestring):
+      src = compile(src, "<string>", "eval")
+    if env is None:
+      frame = sys._getframe(1)
+      env = (frame.f_globals, frame.f_locals)
+    return Delay(eval, src, env[0], env[-1])
+
   def __str__(self):
-    return str.format("{cls}(value={v})", cls=self.__class__.__name__, v=(repr(self.value) if self.evaluated else '<delayed>'))
+    return str.format(
+      "{cls}(value={v}, error={e})",
+      cls=self.__class__.__name__,
+      v=(repr(self.value) if self.evaluated else '<delayed>'),
+      e=repr(self.error),
+    )
 
   def evaluate(self):
     self.value = call(self.fn, self.args, self.kw)
@@ -9217,10 +9238,28 @@ class Delay(object):
   def reset(self):
     del self.value
     self.evaluated = False
+    self.error = None
 
   def __getattr__(self, key):
-    if key == 'value': return self.evaluate()
-    raise AttributeError()
+    if key != 'value': raise AttributeError()
+    return self.evaluate()
+
+  # evaluate, but map <exceptions> to None
+  #   Delay(divmod, 7, 0).catch(ArithmeticError) --> None
+  def catch(self, exceptions=Exception, default=None):
+    if self.evaluated: return self.value
+    try:
+      return self.evaluate()
+    except exceptions as e:
+      self.value = default
+      self.error = e
+      self.evaluated = True
+      return None
+    except Exception as e:
+      self.value = default
+      self.error = e
+      self.evaluated = True
+      raise
 
   @classmethod
   def iter(self, *args):
