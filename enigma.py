@@ -6,7 +6,7 @@
 # Description:  Useful routines for solving Enigma Puzzles
 # Author:       Jim Randell
 # Created:      Mon Jul 27 14:15:02 2009
-# Modified:     Sun Dec 13 15:13:19 2026 (Jim Randell) jim.randell@gmail.com
+# Modified:     Sun Dec 20 13:28:19 2026 (Jim Randell) jim.randell@gmail.com
 # Language:     Python (Python 2.7), Python3 (Python 3.6 - 3.16)
 # Package:      N/A
 # Status:       Free for non-commercial use
@@ -263,7 +263,7 @@ Timer                  - a class for measuring elapsed timings
 from __future__ import (print_function, division)
 
 __author__ = "Jim Randell <jim.randell@gmail.com>"
-__version__ = "2026-12-13" # <year>-<month>-<number>
+__version__ = "2026-12-20" # <year>-<month>-<number>
 
 __credits__ = "contributors = Brian Gladman; Frits ter Veen"
 
@@ -761,6 +761,7 @@ def seq_is_distinct(seq, n=None):
   alias: distinct_values().
   """
   seq = list(seq)
+  # in Python 3.16 this could be: [[ return len(set(seq)) == (n ?? len(seq)) ]]
   if n is None: n = len(seq)
   return len(set(seq)) == n
 
@@ -6891,7 +6892,7 @@ def catch(*args, **kw):
 
   for more control over the exceptions caught, use:
 
-    Delay(fn, <arg...>, <keyword...>).catch(<exception...>)
+    Delay(fn, <args>, <keywords>).catch(<exceptions>, <default>)
 
   >>> catch(divmod, 7, 0) is None
   True
@@ -9211,6 +9212,13 @@ class Delay(object):
   # delay the evaluation of a expression passed as a string
   @classmethod
   def code(self, src, env=None):
+    """
+    construct a Delay object for an expression passed as a string
+
+    >>> x = Delay.code("factorial(17)")
+    >>> x.value
+    355687428096000
+    """
     if isinstance(src, basestring):
       src = compile(src, "<string>", "eval")
     if env is None:
@@ -9227,6 +9235,7 @@ class Delay(object):
     )
 
   def evaluate(self):
+    "force evaluation (or re-evaluation) of a delayed object"
     self.value = call(self.fn, self.args, self.kw)
     self.evaluated = True
     return self.value
@@ -9236,30 +9245,47 @@ class Delay(object):
     return self.evaluate()
 
   def reset(self):
-    del self.value
+    "reset the delayed object to the initial (unevaluated) state"
+    try:
+      del self.value
+    except AttributeError:
+      pass
     self.evaluated = False
     self.error = None
 
   def __getattr__(self, key):
-    if key != 'value': raise AttributeError()
+    if key != 'value': raise AttributeError(str.format("Delay: invalid attribute {key!r}", key=key))
     return self.evaluate()
 
   # evaluate, but map <exceptions> to None
-  #   Delay(divmod, 7, 0).catch(ArithmeticError) --> None
   def catch(self, exceptions=Exception, default=None):
+    """
+    evaluate the delayed object, but treat the mentioned 'exceptions'
+    as being equivalent to the specified 'default' value.
+
+    if the object has already been evaluated, then the previously
+    calculated value is returned (which may be a different 'default'
+    value).
+
+    Note: the default for 'exceptions' is Exception, so all exceptions
+    are caught, but it could be a tuple of exception types (or the
+    empty tuple to catch no exceptions).
+
+    additionally any actual error that occurs will be stored in the
+    'error' attribute of the delayed object.
+
+    >>> Delay(divmod, 7, 0).catch(ArithmeticError) is None
+    True
+    """
     if self.evaluated: return self.value
     try:
       return self.evaluate()
-    except exceptions as e:
-      self.value = default
-      self.error = e
-      self.evaluated = True
-      return default
     except Exception as e:
       self.value = default
       self.error = e
       self.evaluated = True
-      raise
+      if not isinstance(e, exceptions): raise
+      return default
 
   @classmethod
   def iter(self, *args):
@@ -9273,8 +9299,20 @@ class Delay(object):
     next(i) --> evaluates and returns expensive(2)
     next(i) --> evaluates and returns expensive(3)
     """
-    # use x.value for delay objects, and just try and call everything else
-    return ((x.value if type(x) is self else x()) for x in args)
+    # call the object if you can, otherwise just return it
+    return ((v() if callable(v) else v) for v in args)
+
+  @classmethod
+  def any(self, args, fn=bool):
+    for v in Delay.iter(*args):
+      if fn(v): return True
+    return False
+
+  @classmethod
+  def all(self, args, fn=bool):
+    for v in Delay.iter(*args):
+      if not fn(v): return False
+    return True
 
 ###############################################################################
 
