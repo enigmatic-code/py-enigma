@@ -6,7 +6,7 @@
 # Description:  Useful routines for solving Enigma Puzzles
 # Author:       Jim Randell
 # Created:      Mon Jul 27 14:15:02 2009
-# Modified:     Sat Dec 26 14:15:03 2026 (Jim Randell) jim.randell@gmail.com
+# Modified:     Sun Dec 27 11:25:02 2026 (Jim Randell) jim.randell@gmail.com
 # Language:     Python (Python 2.7), Python3 (Python 3.6 - 3.16)
 # Package:      N/A
 # Status:       Free for non-commercial use
@@ -263,7 +263,7 @@ Timer                  - a class for measuring elapsed timings
 from __future__ import (print_function, division)
 
 __author__ = "Jim Randell <jim.randell@gmail.com>"
-__version__ = "2026-12-21" # <year>-<month>-<number>
+__version__ = "2026-12-26" # <year>-<month>-<number>
 
 __credits__ = "contributors = Brian Gladman; Frits ter Veen"
 
@@ -10347,7 +10347,7 @@ class _PrimeSieveE6(object):
     or by searching for prime factors that are contained in the sieve.
 
     this can test numbers up to the square of the size of the sieve
-    (which will be expanded if necessary).
+    (which will be expanded if possible).
 
     this is the function used to implement [[ n in prms ]].
     """
@@ -10363,6 +10363,7 @@ class _PrimeSieveE6(object):
     if self.expandable: self.expand(r)
     for p in self.irange(2, r):
       if n % p == 0: return False
+    if r > self.max: raise ValueError(str.format("{n} is too big for sieve (max = {m})", n=n, m=self.max))
     return True
 
   prime = is_prime
@@ -10414,7 +10415,7 @@ class _PrimeSieveE6(object):
 
   # size = number of primes (currently) in the sieve
   def size(self):
-    if self.num is None: self.num = icount(self.generate(0, self.max + 1))
+    if self.num is None: self.num = (2 + self.sieve.count(1) if self.max > 2 else (1 if self.max == 2 else 0))
     return self.num
 
   __len__ = size
@@ -10489,16 +10490,15 @@ class _PrimeSieveE6X(_PrimeSieveE6):
 
   The default function doubles the maximum at each expansion.
 
-  To find the 1000th prime,
-  (actually a list of length 1 starting with the 1000th prime):
+  To find the 1000th prime:
   >>> prms = _PrimeSieveE6X(1000)
-  >>> first(prms, 1, skip=999)
-  [7919]
+  >>> peek(prms, 999)
+  7919
 
   We can then find the one millionth prime and the generator will
   expand as necessary:
-  >>> first(prms, 1, skip=999999)
-  [15485863]
+  >>> peek(prms, 999999)
+  15485863
 
   We can see what the current maximum number considered is:
   >>> prms.max
@@ -10529,9 +10529,9 @@ class _PrimeSieveE6X(_PrimeSieveE6):
   # expand the sieve up to n, or by the next chunk
   def expand(self, n=None):
     """
-    expand the sieve to include primes up to (at least) n.
+    expand the sieve to include primes up to (at least) <n>.
 
-    if n is not specified that sieve will be expanded according to the
+    if <n> is not specified that sieve will be expanded according to the
     function specified in __init__().
     """
     if n is None: n = self.chunk(self.max)
@@ -10565,7 +10565,8 @@ class _PrimeSieveE6X(_PrimeSieveE6):
   # expand the sieve as necessary
   def range(self, a=0, b=None):
     """
-    generate primes in the (inclusive) range [a, b].
+    generate primes starting with the first prime that is at least <a>,
+    and (where <b> is specified), including all primes less than <b>.
 
     the sieve is expanded as necessary beforehand.
     """
